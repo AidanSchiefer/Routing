@@ -16,7 +16,7 @@ LDFLAGS =
 #
 # You should be able to add object files here without changing anything else
 #
-TARGET = routing
+TARGET = router
 OBJ_FILES = ${TARGET}.o
 INC_FILES = ${TARGET}.h
 

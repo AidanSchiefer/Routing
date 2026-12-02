@@ -2,7 +2,7 @@
 #include "router.h"
 
 // Main method (input processing copied from previous assignments)
-int main(int argc, char *argv[]){
+int main(int argc, char *argv[]) {
     // String to hold name of configuration file
     std::string configurationFile;
 
@@ -17,7 +17,7 @@ int main(int argc, char *argv[]){
 
     // Process command line arguments
     int opt = 0;
-    while ((opt = getopt(argc, argv, "c:r:i:o:d:")) != -1){
+    while ((opt = getopt(argc, argv, "c:r:i:o:d:")) != -1) {
         switch (opt){
             case 'c':
                configurationFile = optarg;
@@ -38,5 +38,30 @@ int main(int argc, char *argv[]){
                 std::cout << "Usage: " << argv[0] << " -c [config file] -r [route table file] -i [input file] -o [output file] -d [debug level]" << std::endl;
                 exit(-1);
         }
+    }
+
+    // Check if inputFile is empty. Read from stdin if so
+    if (inputFile.empty()) {
+        TRACE << "No -i argument added, reading from stdin" << ENDL;
+
+        // Read from stdin
+    }
+    else {
+        TRACE << "Input file provided, reading from file: " << inputFile << ENDL;
+
+        // read from the file
+    }
+
+
+    // Check if output file is empty. Write to stdout if so
+    if (outputFile.empty()){
+        TRACE << "No -o argument added, writing to stdout" << ENDL;
+
+        // Write to stdout
+    }
+    else {
+        TRACE << "Output file provided, writing to file: " << outputFile << ENDL;
+
+        // Write to the file
     }
 }
