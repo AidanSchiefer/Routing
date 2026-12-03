@@ -157,6 +157,146 @@ void RouteTable::printTable() const {
     }
 }
 
+// ----- File Processing Helper Methods -----
+
+// Returns true if the line is blank or a comment
+bool isSkippable(const std::string &line) {
+    // Extrace the first piece that is not an empty character
+    size_t first = line.find_first_not_of(" \t\r\n");
+
+    // If the line is empty or a comment, it is skippable
+    if (first == std::string::npos || line[first] == '#'){
+        return true;
+    }
+    else {
+        return false;
+    }
+}
+
+// Read the interface configuration file into the route table
+bool readInterface(const std::string &fileName, RouteTable &table) {
+    // Open the configuration file
+    std::ifstream file(fileName);
+
+    // Check to make sure the file is openable
+    if (!file.is_open()) {
+        ERROR << "Unable to open interface configuration file: " << fileName << ENDL;
+        return false;
+    }
+
+    // Create a string variable to hold the current file line and a match variable
+    std::string line;
+    std::smatch match;
+
+    // Loop through each line of the file
+    while (std::getline(file, line)) {
+        // Check if the current line is skippable
+        if (isSkippable(line)) {
+            continue;
+        }
+
+        // Generate the line format: InterfaceName IPAddress/netmask
+        uint32_t address = 0;
+        int prefixLength = 0;
+
+        // Set the prefix lenght if it matches the interface regex
+        if (std::regex_match(line, match, INTERFACE_REGEX)) {
+            prefixLength = std::stoi(match[3]);
+        }
+
+        // Check to see if the match is empty or if the prefix length does not fit the requirements
+        if (match.empty() || prefixLength > MAX_PREFIX_LENGTH || parseIP(match[2], address)) {
+            continue;
+        }
+
+        // Add the address to the table
+        table.addInterface(match[1], address, prefixLength);
+    }
+
+    return true;
+}
+
+// Method to read the route table file into the route table class object
+bool readRoutes(const std::string &fileName, RouteTable &table) {
+    // Open the route table file
+    std::ifstream file(fileName);
+
+    // Check to make sure the file can be opened
+    if (!file.is_open()) {
+        ERROR << "Unable to open route table file: " << fileName << ENDL;
+        return false; 
+    }
+
+    // Create a string variable to hold the current line and a match variable
+    std::string line;
+    std::smatch match;
+
+    // Loop through each line of the file
+    while (std::getline(file, line)) {
+        // Check to see if the current line is skippable
+        if (isSkippable(line)) {
+            continue;
+        }
+
+        // Generate the line format: network/netmask nexthop
+        uint32_t network = 0;
+        uint32_t nextHop = 0;
+        int prefixLength = 0;
+
+        // Set the prefix length if it matched the route regex
+        if (std::regex_match(line, match, ROUTE_REGEX)) {
+            prefixLength = std::stoi(match[2]);
+        }
+
+        // If there is no match or the prefix length is greater than 32 or if the matches don't match the current network or the next hop, ignore
+        if (match.empty() || prefixLength > MAX_PREFIX_LENGTH || !parseIP(match[1], network) || !parseIP(match[3], nextHop)) {
+            WARNING << "Ignoring malformed route line: " << line << ENDL;
+            continue;
+        }
+
+        // Add the route to the table
+        table.addRoute(network, prefixLength, nextHop);
+    }
+
+    return true;
+}
+
+// Method that routes every destination in the input stream and print the result
+void routePackets(std::istream &in, std::ostream &out, const RouteTable &table) {
+    // Create string variable to read the input lines and a match variable
+    std::string line;
+    std::smatch match;
+
+    // Loop throguh each line of the input
+    while (std::getline(in, line)) {
+        // Check to see if the current line is skippable
+        if (isSkippable(line)) {
+            continue;
+        }
+
+        // Create the line format: destination IP
+        uint32_t destination = 0;
+
+        // Check to see if the line doesn't match the address or the match doesn't match the destination
+        if(!std::regex_match(line, match, ADDRESS_REGEX) || !parseIP(match[1], destination)) {
+            WARNING << "Ignoring malformed destination line: " << line << ENDL;
+            continue;
+        }
+
+        // Print the output with either its interface or unreachable state
+        std::string interfaceName;
+        uint32_t nextHop;
+        if (table.lookup(destination, interfaceName, nextHop)) {
+            // Destination, interfaceName, and nextHop are valid, send it to the output
+            out << ipToString(destination) << ":" << interfaceName << " -> " << ipToString(nextHop) << std::endl;
+        }
+        else {
+            // Destination is unreachable, send it to the output
+            out << ipToString(destination) << ": unreachable" << std::endl;
+        }
+    }
+}
+
 //----- Main method (input processing copied from previous assignments) -----
 
 int main(int argc, char *argv[]) {
