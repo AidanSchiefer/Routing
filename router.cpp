@@ -383,7 +383,18 @@ int main(int argc, char *argv[]) {
     }
 
     // Build the route table from the two configuration files
+    RouteTable table;
 
+    // If the interface configuration and route table cannot be read, exit the program
+    if (!readInterface(configurationFile, table) || !readRoutes(routeTableFile, table)) {
+        ERROR << "Error in configuration or route table" << ENDL;
+        exit(-1);
+    }
+
+    // If the log level is greater than 4, print the route table
+    if (LOG_LEVEL > 4) {
+        table.printTable();
+    }
 
     // Pick which output streams to use
     std::istream* in = NULL;
@@ -407,4 +418,5 @@ int main(int argc, char *argv[]) {
     }
 
     // Route the packets
+    routePackets(*in, *out, table);
 }
