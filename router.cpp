@@ -9,7 +9,156 @@ const std::regex ADDRESS_REGEX(R"(\s*(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})\s*)");
 // Largest valid prefix length
 const int MAX_PREFIX_LENGTH = 32;
 
-// Main method (input processing copied from previous assignments)
+// ----- IP Address Helpers -----
+
+// Convert a dotted decimal string to a 32-bit integer
+bool parseIP(const std::string &text, uint32_t &address) {
+    // Integer array to store the 4 octets in the address
+    unsigned int octets[4];
+
+    // Use sscanf to split the string address based on the regex
+    if (sscanf(text.c_str(), "%u.%u.%u.%u", &octets[0], &octets[1], &octets[2], &octets[3]) != 4) {
+        // Return false if there are more or less than 4 octets
+        return false;
+    }
+
+    // Build out the address one octet at a time. Reject values over 255
+    address = 0;
+    for (int i = 0; i < 4; i++) {
+        // If the value in the octet is greater than 255, return false
+        if (octets[i] > 255) {
+            return false;
+        }
+        // Shift the address value left 8 bits, then add the bits in the current octet to the address
+        address = (address << 8) | octets[i];
+    }
+
+    // Everything completed successfully, return true
+    return true;
+}
+
+// Convert a 32-bit integer to a dotted decimal string
+std::string ipToString(uint32_t address) {
+    // Print out the values of the IP address by shifting bits and extracting decimal values
+    return std::to_string((address >> 24) & 0xFF) + "." + std::to_string((address >> 16) & 0xFF) + "." + std::to_string((address >> 8) & 0xFF) + "." + std::to_string(address & 0xFF);
+}
+
+// Convert a prefic length into a mask
+uint32_t prefixToMask(int prefixLength) {
+    // Shifting a 32-bit value by 32 is undefined, handle /0 
+    if (prefixLength == 0) {
+        return 0;
+    }
+
+    // Prefix is not /0, shift the value by 32 - prefixLength
+    return 0xFFFFFFFFu << (MAX_PREFIX_LENGTH - prefixLength);
+}
+
+
+// ----- Route Methods -----
+
+// Returns true if the address is inside the route's network
+bool Route::containsAddress(uint32_t address) const {
+    // Unmask the address to get the host bits
+    return (address & mask) == network;
+}
+
+
+// ----- RouteTable Methods -----
+
+// Add a directly connected subnet
+void RouteTable::addInterface(const std::string &name, uint32_t address, int prefixLength){
+    // Create a Route instance, then populate its attributes
+    Route route;
+    route.mask = prefixToMask(prefixLength);
+    route.network = address & route.mask;
+    route.prefixLength = prefixLength;
+    route.isDirect = true;
+    route.nextHop = 0;
+    route.interfaceName = name;
+    routes.push_back(route);
+
+    DEBUG << "Added interface " << name << " " << ipToString(route.network) << "/" << prefixLength << ENDL;
+}
+
+// Longest prefix match over wther the direct or remote routes
+const Route* RouteTable::findBest(uint32_t address, bool wantDirect) const {
+    // Create a tracker Route instance to hold the best route
+    const Route* best = nullptr;
+
+    // Loop through the routes vector
+    for (const Route &route: routes) {
+        // Skip te wrong kind of route and anything that doesn't match
+        if (route.isDirect != wantDirect || !route.containsAddress(address)) {
+            continue;
+        }
+
+        // Keep the route with the longest prefix
+        if (best == nullptr || route.prefixLength > best->prefixLength) {
+            best = & route;
+        }
+    }
+
+    // Return the best route
+    return best;
+}
+
+// Decide where a packet for the destination should go
+bool RouteTable::lookup(uint32_t destination, std::string &interfaceName, uint32_t &nextHop) const {
+    // Create a route instance to hold a direct route
+    const Route* direct = findBest(destination, true);
+
+    // Create a route instance to hold a remote route
+    const Route* remote = findBest(destination, false);
+
+    // A directly connected subnet wins out unless a remote route is more specific
+    if (direct != nullptr && (remote == nullptr || direct->prefixLength >= remote->prefixLength)) {
+        TRACE << "Destination " << ipToString(destination) << " is already connected" << ENDL;
+
+        interfaceName = direct->interfaceName;
+        nextHop = destination;
+        return true;
+    }
+
+    // No route means that the destination is unreachable
+    if (remote == nullptr) {
+        TRACE << "No route for " << ipToString(destination) << ENDL;
+        return false;
+    }
+
+    // The next hop must be on a directly connected subnet. The subnet tells us which interface to use
+    const Route* hopSubnet = findBest(remote->nextHop, true);
+    // Check to see if the hopSubnet is null
+    if (hopSubnet == nullptr) {
+        WARNING << "Next hop " << ipToString(remote->nextHop) << " is not on a connected subnet" << ENDL;
+        return false;
+    }
+
+    // The interface is the hopSubnet inteface name, and the next hop is the next hop for the remote route
+    interfaceName = hopSubnet->interfaceName;
+    nextHop = remote->nextHop;
+    return true;
+}
+
+// Print out the whole table
+void RouteTable::printTable() const {
+    // Loop through each route in the RouteTable
+    for (const Route &route: routes) {
+        // Print out the current routes IP address and subnet
+        std::cout << ipToString(route.network) << "/" << route.prefixLength;
+
+        // Print whether the route is direct or remote
+        if (route.isDirect) {
+            std::cout << " direct via " << route.interfaceName << std::endl;
+        }
+        else {
+            std::cout << " next hop " << ipToString(route.nextHop) << std::endl;
+        }
+    }
+}
+
+//----- Main method (input processing copied from previous assignments) -----
+
 int main(int argc, char *argv[]) {
     // String to hold name of configuration file
     std::string configurationFile;
