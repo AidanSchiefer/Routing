@@ -2,10 +2,14 @@
 #ifndef HEADER_H
 #define HEADER_H 
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
+#include <regex>
 #include <iostream>
+#include <fstream>
 #include <unistd.h>
 
 inline int LOG_LEVEL = 0;
