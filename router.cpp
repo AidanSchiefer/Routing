@@ -219,7 +219,7 @@ bool readInterface(const std::string &fileName, RouteTable &table) {
         }
 
         // Check to see if the match is empty or if the prefix length does not fit the requirements
-        if (match.empty() || prefixLength > MAX_PREFIX_LENGTH || parseIP(match[2], address)) {
+        if (match.empty() || prefixLength > MAX_PREFIX_LENGTH || !parseIP(match[2], address)) {
             continue;
         }
 
@@ -302,7 +302,7 @@ void routePackets(std::istream &in, std::ostream &out, const RouteTable &table) 
         uint32_t nextHop;
         if (table.lookup(destination, interfaceName, nextHop)) {
             // Destination, interfaceName, and nextHop are valid, send it to the output
-            out << ipToString(destination) << ":" << interfaceName << " -> " << ipToString(nextHop) << std::endl;
+            out << ipToString(destination) << ": " << interfaceName << " -> " << ipToString(nextHop) << std::endl;
         }
         else {
             // Destination is unreachable, send it to the output
