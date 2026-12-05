@@ -43,7 +43,7 @@ std::string ipToString(uint32_t address) {
     return std::to_string((address >> 24) & 0xFF) + "." + std::to_string((address >> 16) & 0xFF) + "." + std::to_string((address >> 8) & 0xFF) + "." + std::to_string(address & 0xFF);
 }
 
-// Convert a prefic length into a mask
+// Convert a prefix length into a mask
 uint32_t prefixToMask(int prefixLength) {
     // Shifting a 32-bit value by 32 is undefined, handle /0 
     if (prefixLength == 0) {
@@ -59,7 +59,7 @@ uint32_t prefixToMask(int prefixLength) {
 
 // Returns true if the address is inside the route's network
 bool Route::containsAddress(uint32_t address) const {
-    // Unmask the address to get the host bits
+    // Mask off the host bits and compare to the network address
     return (address & mask) == network;
 }
 
@@ -83,7 +83,7 @@ void RouteTable::addInterface(const std::string &name, uint32_t address, int pre
 
 // Method to add a remote network
 void RouteTable::addRoute(uint32_t network, int prefixLength, uint32_t nextHop) {
-    // Create a route instance, then populate its attribites
+    // Create a route instance, then populate its attributes
     Route route;
     route.mask = prefixToMask(prefixLength);
     route.network = network & route.mask;
@@ -95,21 +95,21 @@ void RouteTable::addRoute(uint32_t network, int prefixLength, uint32_t nextHop) 
     DEBUG << "Added route " << ipToString(route.network) << "/" << prefixLength << " via " << ipToString(nextHop) << ENDL;
 }
 
-// Longest prefix match over wther the direct or remote routes
+// Longest prefix match over whether the direct or remote routes
 const Route* RouteTable::findBest(uint32_t address, bool wantDirect) const {
     // Create a tracker Route instance to hold the best route
     const Route* best = nullptr;
 
     // Loop through the routes vector
     for (const Route &route: routes) {
-        // Skip te wrong kind of route and anything that doesn't match
+        // Skip the wrong kind of route and anything that doesn't match
         if (route.isDirect != wantDirect || !route.containsAddress(address)) {
             continue;
         }
 
         // Keep the route with the longest prefix
         if (best == nullptr || route.prefixLength > best->prefixLength) {
-            best = & route;
+            best = &route;
         }
     }
 
@@ -148,25 +148,26 @@ bool RouteTable::lookup(uint32_t destination, std::string &interfaceName, uint32
         return false;
     }
 
-    // The interface is the hopSubnet inteface name, and the next hop is the next hop for the remote route
+    // The interface is the hopSubnet interface name, and the next hop is the next hop for the remote route
     interfaceName = hopSubnet->interfaceName;
     nextHop = remote->nextHop;
     return true;
 }
 
 // Print out the whole table
+// Note: outputs go to cerr so it does not interfere with any outputs to srdout
 void RouteTable::printTable() const {
     // Loop through each route in the RouteTable
     for (const Route &route: routes) {
         // Print out the current routes IP address and subnet
-        std::cout << ipToString(route.network) << "/" << route.prefixLength;
+        std::cerr << ipToString(route.network) << "/" << route.prefixLength;
 
         // Print whether the route is direct or remote
         if (route.isDirect) {
-            std::cout << " direct via " << route.interfaceName << std::endl;
+            std::cerr << " direct via " << route.interfaceName << std::endl;
         }
         else {
-            std::cout << " next hop " << ipToString(route.nextHop) << std::endl;
+            std::cerr << " next hop " << ipToString(route.nextHop) << std::endl;
         }
     }
 }
@@ -175,7 +176,7 @@ void RouteTable::printTable() const {
 
 // Returns true if the line is blank or a comment
 bool isSkippable(const std::string &line) {
-    // Extrace the first piece that is not an empty character
+    // Extract the first piece that is not an empty character
     size_t first = line.find_first_not_of(" \t\r\n");
 
     // If the line is empty or a comment, it is skippable
@@ -213,13 +214,14 @@ bool readInterface(const std::string &fileName, RouteTable &table) {
         uint32_t address = 0;
         int prefixLength = 0;
 
-        // Set the prefix lenght if it matches the interface regex
+        // Set the prefix length if it matches the interface regex
         if (std::regex_match(line, match, INTERFACE_REGEX)) {
             prefixLength = std::stoi(match[3]);
         }
 
         // Check to see if the match is empty or if the prefix length does not fit the requirements
         if (match.empty() || prefixLength > MAX_PREFIX_LENGTH || !parseIP(match[2], address)) {
+            WARNING << "Ignoring malformed interface line: " << line << ENDL;
             continue;
         }
 
@@ -281,7 +283,7 @@ void routePackets(std::istream &in, std::ostream &out, const RouteTable &table) 
     std::string line;
     std::smatch match;
 
-    // Loop throguh each line of the input
+    // Loop through each line of the input
     while (std::getline(in, line)) {
         // Check to see if the current line is skippable
         if (isSkippable(line)) {
@@ -299,7 +301,7 @@ void routePackets(std::istream &in, std::ostream &out, const RouteTable &table) 
 
         // Print the output with either its interface or unreachable state
         std::string interfaceName;
-        uint32_t nextHop;
+        uint32_t nextHop = 0;
         if (table.lookup(destination, interfaceName, nextHop)) {
             // Destination, interfaceName, and nextHop are valid, send it to the output
             out << ipToString(destination) << ": " << interfaceName << " -> " << ipToString(nextHop) << std::endl;
@@ -353,7 +355,7 @@ int main(int argc, char *argv[]) {
 
     // The configuration and route tables are required
     if (configurationFile.empty() || routeTableFile.empty()){
-        std:: cout << "Usage: " << argv[0] << " -c [config file] -r [route table file] -i [input file] -o [output file] -d [debug level]" << std::endl;
+        std::cout << "Usage: " << argv[0] << " -c [config file] -r [route table file] -i [input file] -o [output file] -d [debug level]" << std::endl;
         exit(-1);
     }
 
@@ -433,4 +435,6 @@ int main(int argc, char *argv[]) {
 
     // Route the packets
     routePackets(*in, *out, table);
+
+    return 0;
 }
