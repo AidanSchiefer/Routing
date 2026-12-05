@@ -81,6 +81,20 @@ void RouteTable::addInterface(const std::string &name, uint32_t address, int pre
     DEBUG << "Added interface " << name << " " << ipToString(route.network) << "/" << prefixLength << ENDL;
 }
 
+// Method to add a remote network
+void RouteTable::addRoute(uint32_t network, int prefixLength, uint32_t nextHop) {
+    // Create a route instance, then populate its attribites
+    Route route;
+    route.mask = prefixToMask(prefixLength);
+    route.network = network & route.mask;
+    route.prefixLength = prefixLength;
+    route.isDirect = false;
+    route.nextHop = nextHop;
+    routes.push_back(route);
+
+    DEBUG << "Added route " << ipToString(route.network) << "/" << prefixLength << " via " << ipToString(nextHop) << ENDL;
+}
+
 // Longest prefix match over wther the direct or remote routes
 const Route* RouteTable::findBest(uint32_t address, bool wantDirect) const {
     // Create a tracker Route instance to hold the best route
